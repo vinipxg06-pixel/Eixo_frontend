@@ -1,11 +1,31 @@
+// Única rota da API que não exige login. Todas as outras recebem o token.
+const ROTA_LOGIN = '/usuarios/login';
+
+// As respostas 403 e 429 que vêm do filtro de segurança chegam sem corpo; estas são as mensagens para o usuário.
+const MENSAGENS_POR_STATUS = {
+  403: 'Você não tem permissão para acessar estes dados.',
+  429: 'Muitas tentativas. Aguarde alguns minutos e tente novamente.'
+};
+
 async function apiRequest(path, options = {}) {
+  const ehLogin = path === ROTA_LOGIN;
+  const token = ehLogin ? null : Session.getToken();
+
   const response = await fetch(`${EIXO_CONFIG.API_URL}${path}`, {
     ...options,
     headers: {
       'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(options.headers || {})
     }
   });
+
+  // 401 fora do login: token vencido, inválido ou usuário inativado. Volta para o login.
+  if (response.status === 401 && !ehLogin) {
+    Session.irParaLogin('expirada');
+    // Promise que nunca termina: a tela não mostra erro enquanto o navegador troca de página.
+    return new Promise(() => {});
+  }
 
   if (response.status === 204) {
     return null;
@@ -19,7 +39,7 @@ async function apiRequest(path, options = {}) {
   }
 
   if (!response.ok) {
-    const error = new Error(body?.message || `Erro ${response.status}`);
+    const error = new Error(body?.message || MENSAGENS_POR_STATUS[response.status] || `Erro ${response.status}`);
     error.status = response.status;
     error.body = body;
     throw error;
