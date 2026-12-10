@@ -20,6 +20,12 @@ function toggleSenha() {
 
 toggleSenhaButton.addEventListener('click', toggleSenha);
 
+// Chegou aqui porque o token venceu ou o usuário foi inativado: avisa antes de pedir o login de novo.
+if (new URLSearchParams(window.location.search).get('motivo') === 'expirada') {
+  showToast('Sua sessão expirou. Entre novamente para continuar.', 'warning');
+  window.history.replaceState(null, '', window.location.pathname);
+}
+
 loginForm.addEventListener('submit', async (event) => {
   event.preventDefault();
 
@@ -39,6 +45,11 @@ loginForm.addEventListener('submit', async (event) => {
       body: JSON.stringify({ email, senha })
     });
 
+    if (!dados?.token) {
+      showToast('O servidor não devolveu o token de acesso. Verifique a versão da API.', 'error');
+      return;
+    }
+
     Session.saveLogin(dados);
 
     showToast('Login realizado com sucesso!', 'success');
@@ -50,12 +61,9 @@ loginForm.addEventListener('submit', async (event) => {
   } catch (erro) {
     console.error('Erro ao realizar login:', erro);
 
-    if (erro.status === 404) {
-      showToast('Email ou senha inválidos.', 'error');
-      return;
-    }
-
-    if (erro.status === 400 || erro.status === 401 || erro.status === 403) {
+    // 400: campos inválidos | 401: e-mail ou senha inválidos (a API não diz qual dos dois, de propósito)
+    // 403: usuário inativo | 429: muitas tentativas erradas, precisa aguardar
+    if ([400, 401, 403, 429].includes(erro.status)) {
       showToast(ApiErros.mensagem(erro, 'Email ou senha inválidos.'), 'error');
       return;
     }
